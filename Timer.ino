@@ -10,7 +10,6 @@
 #define TASK_RUNNING_CORE 1
 #endif
 
-#define ANALOG_INPUT_PIN 34
 #define LED_PIN 2
 
 // Number of circles to draw
@@ -40,9 +39,12 @@ int nextBrightness = fadeSteps;
 SemaphoreHandle_t brightnessMutex;
 
 // Pointers to start of Sprites in RAM (these are then "image" pointers)
+// 0: top half of the screen
+// 1: bottom half of the screen
+// 2: BS"D
 uint16_t *sprPtr[3];
 
-// Define two tasks for Blink & AnalogRead.
+// Define tasks
 void TaskBlink(void *pvParameters);
 void TaskAnalogRead(void *pvParameters);
 
@@ -52,7 +54,7 @@ void TaskAnalogRead(void *pvParameters);
 void setup() {
   // Initialize serial communication at 115200 bits per second:
   Serial.begin(115200);
-  Serial.printf("Basic Multi Threading Arduino Example\n");
+  Serial.println("Timer is booting...");
 
   setupTFT();
   setupTasks();
@@ -65,10 +67,12 @@ void setup() {
 // }
 
 void setupTFT() {
+  Serial.println("Initializing the display...");
   tft.init();
   tft.initDMA();
 
   // Configure backlight exponential fade
+  Serial.println("> Setting up backlight PWM...");
   R = (fadeSteps * log10(2)) / log10(255);
   brightnessMutex = xSemaphoreCreateMutex();
   const int ledPin = TFT_BL;
@@ -76,7 +80,8 @@ void setupTFT() {
   const int resolution = 8;
   ledcAttach(ledPin, freq, resolution);
 
-  // Create the 2 sprites, each is half the size of the screen
+  // Create 2 sprites, each is half the size of the screen
+  Serial.println("> Setting up display buffers and sprites...");
   sprPtr[0] = (uint16_t *)spr[0].createSprite(DWIDTH, DHEIGHT / 2);
   sprPtr[1] = (uint16_t *)spr[1].createSprite(DWIDTH, DHEIGHT / 2);
   // Static sprite for BS"D
@@ -85,9 +90,6 @@ void setupTFT() {
   // Move the sprite 1 coordinate datum upwards half the screen height
   // so from coordinate point of view it occupies the bottom of screen
   spr[1].setViewport(0, -DHEIGHT / 2, DWIDTH, DHEIGHT);
-
-  // Move the BS"D sprite coordinate datum to the top right of the screen.
-  // spr[2].setViewport(DWIDTH-bsdFrameWidth, 0, bsdFrameWidth, bsdFrameHeight);
 
   // Define text datum for each Sprite
   for (int sel = 0; sel < 3; sel++) {
@@ -106,10 +108,12 @@ void setupTFT() {
   spr[2].unloadFont();
 
   tft.startWrite();  // TFT chip select held low permanently
+  Serial.println("Display ready to draw.");
 }
 
 void setupTasks() {
-  // Set up two tasks to run independently.
+  Serial.println("Starting tasks...");
+  // Set up tasks to run independently.
   uint32_t blink_delay = 1000;  // Delay between changing state on LED pin
   xTaskCreate(
     TaskBlink,
@@ -167,10 +171,6 @@ void drawUpdate(bool sel) {
   }
 }
 
-/*--------------------------------------------------*/
-/*---------------------- Tasks ---------------------*/
-/*--------------------------------------------------*/
-
 int signOfDelta(int a, int b) {
   int raw = b - a;
   if (raw == 0) {
@@ -181,6 +181,10 @@ int signOfDelta(int a, int b) {
     return 1;
   }
 }
+
+/*--------------------------------------------------*/
+/*---------------------- Tasks ---------------------*/
+/*--------------------------------------------------*/
 
 void TaskBlink(void *pvParameters) {
   (void)pvParameters;
