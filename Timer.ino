@@ -54,6 +54,8 @@ SemaphoreHandle_t i2cMutex;
 TFT_eSPI tft = TFT_eSPI();
 
 // Create two sprites for a DMA toggle buffer and one for BS"D.
+// We need two sprites to cover the screen,
+// because a single buffer would have more pixels than can be addressed by a uint16_t.
 TFT_eSprite spr[3] = { TFT_eSprite(&tft), TFT_eSprite(&tft), TFT_eSprite(&tft) };
 
 const int bsdFrameWidth = 36;
