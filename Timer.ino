@@ -409,7 +409,7 @@ void TaskBacklight(void *pvParameters) {
       int dutyCycle = pow(2, (current / R)) - 1;
       ledcWrite(TFT_BL, dutyCycle);
     }
-    delay(10);
+    vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
 
@@ -447,7 +447,7 @@ void TaskRTC(void *pvParameters) {
   int skips = 0;
 
   // Serial.println("> Starting clock");
-  while (!validTime((next = rtcNow()))) delay(5);
+  while (!validTime((next = rtcNow()))) vTaskDelay(pdMS_TO_TICKS(5));
   lastSec = next.second();
   if (xSemaphoreTake(nowMutex, portMAX_DELAY)) {
     now = next;
@@ -458,7 +458,7 @@ void TaskRTC(void *pvParameters) {
     skips = 0;
     while (!validTime((next = rtcNow())) || next.second() == lastSec) {
       skips += 5;
-      delay(5);
+      vTaskDelay(pdMS_TO_TICKS(5));
     }
 
     lastSec = next.second();
@@ -468,7 +468,7 @@ void TaskRTC(void *pvParameters) {
       xSemaphoreGive(nowMutex);
     }
 
-    delay(975);
+    vTaskDelay(pdMS_TO_TICKS(975));
   }
 }
 
@@ -482,7 +482,7 @@ void TaskRTCTemperature(void *pvParameters) {
     next = rtcTemperature();
     skips = 0;
     while (next < -100.0 || next > 100.0) {  // try again if insane value
-      delay(100);
+      vTaskDelay(pdMS_TO_TICKS(100));
       next = rtcTemperature();
       skips++;
     }
@@ -491,6 +491,6 @@ void TaskRTCTemperature(void *pvParameters) {
       degCelsiusSkips = skips;
       xSemaphoreGive(degCelsiusMutex);
     }
-    delay(60000);  // 60s seems to be the update period of the chip.
+    vTaskDelay(pdMS_TO_TICKS(60000));  // 60s seems to be the update period of the chip.
   }
 }
