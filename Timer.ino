@@ -27,7 +27,7 @@
 #define TASK_RUNNING_CORE 1
 #endif
 
-#define LED_PIN 2 // GPIO2 has a blue LED soldered on
+#define LED_PIN 2  // GPIO2 has a blue LED soldered on
 #define BL_PIN TFT_BL
 #define SDA_PIN 21
 #define SCL_PIN 22
@@ -182,28 +182,28 @@ void setupTasks() {
   // Set up tasks to run independently.
   xTaskCreate(
     TaskBacklight,
-    "Backlight Driver",  // A name just for humans
-    2048,          // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
-    NULL,          // When no parameter is used, simply pass NULL
-    2,             // Priority
-    NULL           // Task handle is not used here - simply pass NULL
+    "Backlight Driver",
+    2048,  // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
+    NULL,  // When no parameter is used, simply pass NULL
+    2,     // Priority
+    NULL   // Task handle is not used here - simply pass NULL
   );
 
   xTaskCreate(
     TaskRTC,
-    "Clock",  // A name just for humans
-    2048,     // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
-    NULL,     // When no parameter is used, simply pass NULL
-    2,        // Priority
-    NULL      // Task handle is not used here - simply pass NULL
+    "Clock",
+    2048,  // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
+    NULL,  // When no parameter is used, simply pass NULL
+    2,     // Priority
+    NULL   // Task handle is not used here - simply pass NULL
   );
   xTaskCreate(
     TaskRTCTemperature,
-    "Temperature",  // A name just for humans
-    2048,           // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
-    NULL,           // When no parameter is used, simply pass NULL
-    2,              // Priority
-    NULL            // Task handle is not used here - simply pass NULL
+    "Temperature",
+    2048,  // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
+    NULL,  // When no parameter is used, simply pass NULL
+    2,     // Priority
+    NULL   // Task handle is not used here - simply pass NULL
   );
 
   // This variant of task creation can also specify on which core it will be run (only relevant for multi-core ESPs)
@@ -257,7 +257,7 @@ void drawBrightness(bool sel, int x, int y) {
   int spad = spr[sel].textWidth(" ");
 
   // Drawn first to avoid partially erasing the numbers.
-  spr[sel].drawString("☼", 1 + (2*cpad) + apad + spad, 1);
+  spr[sel].drawString("☼", 1 + (2 * cpad) + apad + spad, 1);
   spr[sel].drawString("→", 1 + cpad + spad, 1);
 
   // Numbers are right-aligned to keep 1's place column frozen.
@@ -285,7 +285,7 @@ void drawTime(bool sel, int x, int y) {
   int syncGlyphX = 0;
   int syncGlyphY = 0;
 
-  sprintf(buf, "%d/%d %d:%02d:%02d ", // trailing space before stopwatch
+  sprintf(buf, "%d/%d %d:%02d:%02d ",  // trailing space before stopwatch
           clock.month(), clock.day(),
           clock.hour(), clock.minute(), clock.second());
   spr[sel].drawString(buf, x, y);
@@ -327,15 +327,15 @@ void drawTemperature(bool sel, int x, int y) {
   char buf[24];
   float fahrenheit = temperature * 9 / 5 + 32.0;
   uint16_t color = TFT_BLACK;
-  char *fracGlyph[] = {"", "¼", "½", "¾", "+"};
+  char *fracGlyph[] = { "", "¼", "½", "¾", "+" };
   int index = 0;
   const float epsilon = 1e-5;
   float intPart;
   float fracPart = modff(fabsf(temperature), &intPart);
 
-  if      (fabsf(fracPart - 0.0f) < epsilon)  index = 0;
+  if (fabsf(fracPart - 0.0f) < epsilon) index = 0;
   else if (fabsf(fracPart - 0.25f) < epsilon) index = 1;
-  else if (fabsf(fracPart - 0.5f) < epsilon)  index = 2;
+  else if (fabsf(fracPart - 0.5f) < epsilon) index = 2;
   else if (fabsf(fracPart - 0.75f) < epsilon) index = 3;
   else index = 4;
 
