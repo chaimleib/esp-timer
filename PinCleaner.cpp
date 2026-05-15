@@ -26,12 +26,12 @@ bool PinCleaner::_read()
 {
   unsigned long now_ms;
   unsigned long last_ts;
-  bool state = digitalRead(_lastCommit.pin);
+  bool state = digitalRead(pin);
 
   if (state == _lastCommit.state) {
     return state;
   }
-  // Serial.printf("Pin %d changed\n", _lastCommit.pin);
+  // Serial.printf("Pin %d changed\n", pin);
 
   last_ts = _lastChange.ts;
   now_ms = millis();
@@ -40,12 +40,12 @@ bool PinCleaner::_read()
     _lastChange.state = state;
   }
   if (now_ms - last_ts < _deadTime) { // signal not settled
-    // Serial.printf("Pin %d debouncing, last ts at %d, now %d\n", _lastCommit.pin, now_ms - last_ts, state);
+    // Serial.printf("Pin %d debouncing, last ts at %d, now %d\n", pin, now_ms - last_ts, state);
     return _lastCommit.state;
   }
 
   // Got a change after the deadTime!
-  // Serial.printf("Pin %d committing, now %d\n", _lastCommit.pin, state);
+  // Serial.printf("Pin %d committing, now %d\n", pin, state);
   _lastCommit = _lastChange;
   return state;
 }
@@ -100,12 +100,12 @@ bool PinCleaner::rose()
   return state;
 }
 
-void PinCleaner::begin(int pin, unsigned long deadTime)
+void PinCleaner::begin(int pinNumber, unsigned long deadTime)
 {
   pinMode(pin, INPUT_PULLUP);
 
   setDeadTime(deadTime);
-  _lastCommit.pin = pin;
+  pin = pinNumber;
   _lastCommit.ts = millis();
   _lastCommit.state = digitalRead(pin);
 

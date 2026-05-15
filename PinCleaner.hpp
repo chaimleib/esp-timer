@@ -2,7 +2,6 @@
 
 typedef struct PinEvent
 {
-  int pin;
   unsigned long ts;
   bool state;
 } PinEvent;
@@ -12,6 +11,7 @@ class PinCleaner
  public:
   PinCleaner() = default;
   void begin(int pin, unsigned long deadTime = 50);
+  int pin;
 
   bool getLast();
   bool read();
