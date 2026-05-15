@@ -3,6 +3,7 @@
 #include <Wire.h>
 #include <RTClib.h>
 #include <TFT_eSPI.h>
+#include "./PinCleaner.hpp"
 #include "Fonts/Custom/AdwaitaSans14.h"
 #include "Fonts/Custom/AdwaitaSans24.h"
 
@@ -50,6 +51,15 @@ int degCelsiusSkips;
 SemaphoreHandle_t degCelsiusMutex;
 SemaphoreHandle_t i2cMutex;
 
+// Input switches
+#define ENCA_PIN 13
+#define ENCB_PIN 14
+#define ENC_PUSH_PIN 15
+#define KEY0_PIN 4
+
+PinCleaner encPush;
+PinCleaner key0;
+
 // Library instance
 TFT_eSPI tft = TFT_eSPI();
 
@@ -64,7 +74,7 @@ const int bsdFrameHeight = 16;
 // Backlight exponential fade config
 const int fadeSteps = 100;
 float R;
-int brightness = fadeSteps;
+int brightness = 0;
 int nextBrightness = fadeSteps;
 SemaphoreHandle_t brightnessMutex;
 
@@ -75,6 +85,7 @@ SemaphoreHandle_t brightnessMutex;
 uint16_t *sprPtr[3];
 
 // Define tasks
+void TaskInput(void *pvParameters);
 void TaskBacklight(void *pvParameters);
 void TaskTFT(void *pvParameters);
 void TaskRTC(void *pvParameters);
@@ -83,6 +94,11 @@ void TaskRTCTemperature(void *pvParameters);
 // #########################################################################
 // Setup
 // #########################################################################
+void setupInput() {
+  encPush.begin(ENC_PUSH_PIN);
+  key0.begin(KEY0_PIN);
+}
+
 void setupTFT() {
   Serial.println("Initializing the display...");
   tft.init();
@@ -90,6 +106,7 @@ void setupTFT() {
 
   // Configure backlight exponential fade
   Serial.println("> Setting up backlight PWM...");
+  pinMode(LED_PIN, OUTPUT);
   R = (fadeSteps * log10(2)) / log10(255);
   brightnessMutex = xSemaphoreCreateMutex();
   const int freq = 5000;
@@ -181,6 +198,15 @@ void setupTasks() {
   Serial.println("Starting tasks...");
   // Set up tasks to run independently.
   xTaskCreate(
+    TaskInput,
+    "Input Driver",
+    2048,  // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
+    NULL,  // When no parameter is used, simply pass NULL
+    2,     // Priority
+    NULL   // Task handle is not used here - simply pass NULL
+  );
+
+  xTaskCreate(
     TaskBacklight,
     "Backlight Driver",
     2048,  // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
@@ -226,6 +252,7 @@ void setup() {
   //delay(1000);
   Serial.println("\nTimer is booting...");
 
+  setupInput();
   setupTFT();
   setupRTC();
   setupTasks();
@@ -402,6 +429,15 @@ float rtcTemperature() {
 /*---------------------- Tasks ---------------------*/
 /*--------------------------------------------------*/
 
+void TaskInput(void *pvParameters) {
+  (void)pvParameters;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(10));
+    encPush.read();
+    key0.read();
+  }
+}
+
 void TaskBacklight(void *pvParameters) {
   (void)pvParameters;
 
@@ -409,10 +445,12 @@ void TaskBacklight(void *pvParameters) {
     int current = 0;
     int dir = 0;
     if (xSemaphoreTake(brightnessMutex, portMAX_DELAY)) {
-      if (brightness == nextBrightness) {
-        // Reached our setpoint; set the opposite
-        nextBrightness = nextBrightness == 100 ? 20 : fadeSteps;
-      }
+      digitalWrite(LED_PIN, !encPush.getLast() || !key0.getLast());
+      if (encPush.fell()) nextBrightness += 10;
+      if (key0.fell()) nextBrightness -= 10;
+      if (nextBrightness < 0) nextBrightness = 0;
+      if (nextBrightness > fadeSteps) nextBrightness = fadeSteps;
+
       dir = signOfDelta(brightness, nextBrightness);
       brightness += dir;
       current = brightness;
