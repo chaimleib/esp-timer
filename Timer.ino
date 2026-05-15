@@ -384,6 +384,24 @@ int signOfDelta(int a, int b) {
   }
 }
 
+DateTime rtcNow() {
+  DateTime dt;
+  if (xSemaphoreTake(i2cMutex, portMAX_DELAY)) {
+    dt = rtc.now();
+    xSemaphoreGive(i2cMutex);
+  }
+  return dt;
+}
+
+float rtcTemperature() {
+  float temp;
+  if (xSemaphoreTake(i2cMutex, portMAX_DELAY)) {
+    temp = rtc.getTemperature();
+    xSemaphoreGive(i2cMutex);
+  }
+  return temp;
+}
+
 /*--------------------------------------------------*/
 /*---------------------- Tasks ---------------------*/
 /*--------------------------------------------------*/
@@ -419,24 +437,6 @@ void TaskTFT(void *pvParameters) {
     drawUpdate(0);  // Update top half
     drawUpdate(1);  // Update bottom half
   }
-}
-
-DateTime rtcNow() {
-  DateTime dt;
-  if (xSemaphoreTake(i2cMutex, portMAX_DELAY)) {
-    dt = rtc.now();
-    xSemaphoreGive(i2cMutex);
-  }
-  return dt;
-}
-
-float rtcTemperature() {
-  float temp;
-  if (xSemaphoreTake(i2cMutex, portMAX_DELAY)) {
-    temp = rtc.getTemperature();
-    xSemaphoreGive(i2cMutex);
-  }
-  return temp;
 }
 
 void TaskRTC(void *pvParameters) {
