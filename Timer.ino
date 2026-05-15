@@ -233,10 +233,6 @@ void setup() {
   // of scheduling individual tasks, is automatically started.
 }
 
-// void drawRTL(TFT_eSprite spr, char * s, x int, y int) {
-
-// }
-
 void loop() { /* nothing here - see tasks */
 }
 
