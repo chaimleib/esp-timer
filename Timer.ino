@@ -1,9 +1,9 @@
-#include <math.h>
 #include <Arduino.h>
 #include <Wire.h>
 #include <RTClib.h>
 #include <TFT_eSPI.h>
 #include "./PinCleaner.hpp"
+#include "./Brightness.hpp"
 #include "Fonts/Custom/AdwaitaSans14.h"
 #include "Fonts/Custom/AdwaitaSans24.h"
 
@@ -71,12 +71,8 @@ TFT_eSprite spr[3] = { TFT_eSprite(&tft), TFT_eSprite(&tft), TFT_eSprite(&tft) }
 const int bsdFrameWidth = 36;
 const int bsdFrameHeight = 16;
 
-// Backlight exponential fade config
-const int fadeSteps = 100;
-float R;
-int brightness = 0;
-int nextBrightness = fadeSteps;
-SemaphoreHandle_t brightnessMutex;
+// Backlight power rule fade controller
+Brightness brightness;
 
 // Pointers to start of Sprites in RAM (these are then "image" pointers)
 // 0: top half of the screen
@@ -106,12 +102,8 @@ void setupTFT() {
 
   // Configure backlight exponential fade
   Serial.println("> Setting up backlight PWM...");
-  pinMode(LED_PIN, OUTPUT);
-  R = (fadeSteps * log10(2)) / log10(255);
-  brightnessMutex = xSemaphoreCreateMutex();
-  const int freq = 5000;
-  const int resolution = 8;
-  ledcAttach(BL_PIN, freq, resolution);
+  brightness.begin(BL_PIN, 0); // start at 0
+  brightness.set(100); // animate to 100
 
   // Create 2 sprites, each is half the size of the screen
   Serial.println("> Setting up display buffers and sprites...");
@@ -272,28 +264,32 @@ void blitBSD(bool sel) {
 }
 
 void drawBrightness(bool sel, int x, int y) {
-  static int last = 0;
+  // static int last = 0;
   static int next = 0;
+  static int32_t nextRaw = 0;
 
+  // Manual layout is required to enforce number alignment;
+  // the drawString method does not handle multiple spaces for this.
   int cpad = spr[sel].textWidth("100");
-  int apad = spr[sel].textWidth(" → ");
+  int rpad = spr[sel].textWidth("65535");
+  int apad = spr[sel].textWidth("= r");
   int spad = spr[sel].textWidth(" ");
 
   // Drawn first to avoid partially erasing the numbers.
-  spr[sel].drawString("☼", 1 + (2 * cpad) + apad + spad, 1);
-  spr[sel].drawString("→", 1 + cpad + spad, 1);
+  spr[sel].drawString("☼", 1 + cpad + apad + rpad + 2*spad, 1);
+  spr[sel].drawString("= r", 1 + cpad, 1);
 
   // Numbers are right-aligned to keep 1's place column frozen.
   spr[sel].setTextDatum(TR_DATUM);
-  spr[sel].drawNumber(last, 1 + cpad, 1);
-  spr[sel].drawNumber(next, 1 + 2 * cpad + apad, 1);
+  spr[sel].drawNumber(next, 1 + cpad, 1);
+  spr[sel].drawNumber(nextRaw, 1 + cpad + apad + rpad + spad, 1);
   spr[sel].setTextDatum(TL_DATUM);
 
   // Update widgets after bottom half has been drawn
-  if (sel && xSemaphoreTake(brightnessMutex, portMAX_DELAY)) {
-    last = brightness;
-    next = nextBrightness;
-    xSemaphoreGive(brightnessMutex);
+  if (sel) {
+    BrightnessStatus_t bl = brightness.getStatus();
+    next = bl.next;
+    nextRaw = bl.nextRaw;
   }
 }
 
@@ -396,17 +392,6 @@ void drawUpdate(bool sel) {
   tft.pushImageDMA(0, sel * DHEIGHT / 2, DWIDTH, DHEIGHT / 2, sprPtr[sel]);
 }
 
-int signOfDelta(int a, int b) {
-  int raw = b - a;
-  if (raw == 0) {
-    return 0;
-  } else if (raw < 0) {
-    return -1;
-  } else {
-    return 1;
-  }
-}
-
 DateTime rtcNow() {
   DateTime dt;
   if (xSemaphoreTake(i2cMutex, portMAX_DELAY)) {
@@ -441,26 +426,20 @@ void TaskInput(void *pvParameters) {
 void TaskBacklight(void *pvParameters) {
   (void)pvParameters;
 
+  uint32_t last = 0;
+  pinMode(LED_PIN, OUTPUT);
   for (;;) {
-    int current = 0;
-    int dir = 0;
-    if (xSemaphoreTake(brightnessMutex, portMAX_DELAY)) {
-      digitalWrite(LED_PIN, !encPush.getLast() || !key0.getLast());
-      if (encPush.fell()) nextBrightness += 10;
-      if (key0.fell()) nextBrightness -= 10;
-      if (nextBrightness < 0) nextBrightness = 0;
-      if (nextBrightness > fadeSteps) nextBrightness = fadeSteps;
+    digitalWrite(LED_PIN, !key0.getLast() || !encPush.getLast());
 
-      dir = signOfDelta(brightness, nextBrightness);
-      brightness += dir;
-      current = brightness;
-      xSemaphoreGive(brightnessMutex);
+    if (encPush.fell()) brightness.increase();
+    if (key0.fell()) brightness.decrease();
+
+    BrightnessPair_t current = brightness.updatePWM();
+    if (current.level != last) {
+      last = current.level;
+      Serial.printf("bright %d = r%d\n", current.level, current.dutyCycle);
     }
-    if (dir != 0) {
-      // Change the PWM by one step to current.
-      int dutyCycle = pow(2, (current / R)) - 1;
-      ledcWrite(TFT_BL, dutyCycle);
-    }
+
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
