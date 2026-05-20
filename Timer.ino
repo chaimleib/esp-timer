@@ -80,6 +80,11 @@ void TaskTFT(void *pvParameters);
 void setupInput() {
   encPush.begin(ENC_PUSH_PIN);
   key0.begin(KEY0_PIN);
+
+  // Not using these yet, but stabilize them with pullups so that they don't
+  // crosstalk with ENC_PUSH_PIN, etc.
+  pinMode(ENCA_PIN, INPUT_PULLUP);
+  pinMode(ENCB_PIN, INPUT_PULLUP);
 }
 
 void setupTFT() {
