@@ -4,7 +4,7 @@
 #include "Fonts/Custom/AdwaitaSans24.h"
 #include "./Brightness.hpp"
 #include "./PinCleaner.hpp"
-#include "./rtc.hpp"
+#include "./Ds3231.hpp"
 
 /* Required unicode glpyhs in the fonts:
  *
@@ -48,7 +48,8 @@
 PinCleaner encPush;
 PinCleaner key0;
 
-// Library instance
+Ds3231 rtc;
+
 TFT_eSPI tft = TFT_eSPI();
 
 // Create two sprites for a DMA toggle buffer and one for BS"D.
@@ -144,18 +145,18 @@ void setupTasks() {
   );
 
   xTaskCreate(
-    TaskRTC,
-    "Clock",
+    Ds3231::TaskClock, // Use a static method to match the expected signature.
+    "RTC Clock Driver",
     2048,  // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
-    NULL,  // When no parameter is used, simply pass NULL
+    &rtc,  // Since we passed a static method, we must also pass the instance.
     2,     // Priority
     NULL   // Task handle is not used here - simply pass NULL
   );
   xTaskCreate(
-    TaskRTCTemperature,
-    "Temperature",
+    Ds3231::TaskThermometer, // Use a static method to match the expected signature.
+    "RTC Thermometer Driver",
     2048,  // The stack size can be checked by calling `uxHighWaterMark = uxTaskGetStackHighWaterMark(NULL);`
-    NULL,  // When no parameter is used, simply pass NULL
+    &rtc,  // Since we passed a static method, we must also pass the instance.
     2,     // Priority
     NULL   // Task handle is not used here - simply pass NULL
   );
@@ -182,7 +183,8 @@ void setup() {
 
   setupInput();
   setupTFT();
-  setupRTC(SDA_PIN, SCL_PIN);
+  rtc.begin(SDA_PIN, SCL_PIN);
+
   setupTasks();
   // Now the task scheduler, which takes over control
   // of scheduling individual tasks, is automatically started.
@@ -230,8 +232,7 @@ void drawBrightness(bool sel, int x, int y) {
 }
 
 void drawTime(bool sel, int x, int y) {
-  static DateTime clock;
-  static int clockSkips = 0;
+  static ClockStatus_t clock;
 
   int slashWidth = 2;
   char buf[24] = "";
@@ -241,16 +242,16 @@ void drawTime(bool sel, int x, int y) {
   int syncGlyphY = 0;
 
   sprintf(buf, "%d/%d %d:%02d:%02d ",  // trailing space before stopwatch
-          clock.month(), clock.day(),
-          clock.hour(), clock.minute(), clock.second());
+          clock.now.month(), clock.now.day(),
+          clock.now.hour(), clock.now.minute(), clock.now.second());
   spr[sel].drawString(buf, x, y);
 
   // If this second transitioned within a few microseconds of the RTC,
   // draw a black stopwatch glyph to indicate synchronization.
   // Otherwise, draw, in red, the stopwatch with a bold slash through it.
-  if (clockSkips == 0) spr[sel].setTextColor(TFT_RED, TFT_WHITE);
+  if (clock.nowSkips == 0) spr[sel].setTextColor(TFT_RED, TFT_WHITE);
 
-  // Draw the stopwatch always.
+  // Measure and draw the stopwatch always.
   syncGlyphWidth = spr[sel].textWidth("⏱");
   syncGlyphHeight = spr[sel].fontHeight() * 2 / 3;
   syncGlyphY = y;
@@ -258,7 +259,7 @@ void drawTime(bool sel, int x, int y) {
   spr[sel].drawString("⏱", syncGlyphX, syncGlyphY);
 
   // If not synced, draw the slash.
-  if (clockSkips == 0) {
+  if (clock.nowSkips == 0) {
     spr[sel].drawWideLine(
       syncGlyphX + syncGlyphWidth, syncGlyphY,
       syncGlyphX, syncGlyphY + syncGlyphHeight,
@@ -269,24 +270,20 @@ void drawTime(bool sel, int x, int y) {
   spr[sel].setTextColor(TFT_BLACK, TFT_WHITE);
 
   // Update widgets after bottom half has been drawn
-  if (sel && xSemaphoreTake(nowMutex, portMAX_DELAY)) {
-    clock = now;
-    clockSkips = nowSkips;
-    xSemaphoreGive(nowMutex);
-  }
+  clock = rtc.clock();
 }
 
 void drawTemperature(bool sel, int x, int y) {
-  static float temperature = 0.0f;
+  static float celsius = 0.0f;
 
   char buf[24];
-  float fahrenheit = temperature * 9 / 5 + 32.0;
+  float fahrenheit = celsius * 9 / 5 + 32.0;
   uint16_t color = TFT_BLACK;
   char *fracGlyph[] = { "", "¼", "½", "¾", "+" };
   int index = 0;
   const float epsilon = 1e-5;
   float intPart;
-  float fracPart = modff(fabsf(temperature), &intPart);
+  float fracPart = modff(fabsf(celsius), &intPart);
 
   if (fabsf(fracPart - 0.0f) < epsilon) index = 0;
   else if (fabsf(fracPart - 0.25f) < epsilon) index = 1;
@@ -311,10 +308,7 @@ void drawTemperature(bool sel, int x, int y) {
   spr[sel].setTextColor(TFT_BLACK, TFT_WHITE);
 
   // Update widgets after bottom half has been drawn
-  if (sel && xSemaphoreTake(degCelsiusMutex, portMAX_DELAY)) {
-    temperature = degCelsius;
-    xSemaphoreGive(degCelsiusMutex);
-  }
+  celsius = rtc.thermometer().degCelsius;
 }
 
 void drawUpdate(bool sel) {
