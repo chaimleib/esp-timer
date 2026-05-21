@@ -6,6 +6,8 @@
 #include "./PinCleaner.hpp"
 #include "./Ds3231.hpp"
 
+#define DEBUG
+
 /* Required unicode glpyhs in the fonts:
  *
  * Ranges:
@@ -183,7 +185,9 @@ void setup() {
   // When I2C is enabled, the first messages after flashing will be garbled.
   // Adding this delay gives the Arduino Serial Monitor to reconnect.
   // Alternatively, hitting the reset button fixes the Serial logs.
-  //delay(1000);
+#ifdef DEBUG
+  delay(843);
+#endif
   Serial.println("\nTimer is booting...");
 
   setupInput();
