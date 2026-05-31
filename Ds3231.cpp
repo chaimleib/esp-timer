@@ -6,7 +6,7 @@
 bool Ds3231::validTime(DateTime dt) {
   return dt.year() > 2000
          && dt.month() <= 12
-         && dt.day() <= 30
+         && dt.day() <= 31
          && dt.hour() < 24
          && dt.minute() < 60
          && dt.second() < 60;
@@ -52,7 +52,7 @@ void Ds3231::begin(int sdaPin, int sclPin) {
             now.year(), now.month(), now.day(),
             now.hour(), now.minute(), now.second());
     Serial.println(timeBuf);
-    Serial.println("RTC had a time prior to compile time. Setting the date to " __DATE__ " " __TIME__);
+    Serial.println("Chip time prior to compile time. Setting the date to " __DATE__ " " __TIME__);
     chip.adjust(compileTime);
     now = chip.now();
   }
